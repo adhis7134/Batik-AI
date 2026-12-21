@@ -26,3 +26,5 @@ flutter:
   assets:
     - assets/model_batik.tflite
     - assets/labels.txt
+    - assets/batik_gate.tflite
+    - assets/gate_labels.txt

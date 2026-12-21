@@ -9,7 +9,7 @@
     it to work correctly.
 
     For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+- https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
 
     This is a placeholder for base href that will be replaced by the value of
     the `--base-href` argument provided to `flutter build`.
@@ -39,35 +39,40 @@
     or to give the user feedback during the initialization process.
 
     For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
+- https://docs.flutter.dev/platform-integration/web/initialization
   -->
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-core@4.22.0/dist/tf-core.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-cpu@4.22.0/dist/tf-backend-cpu.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-tflite@0.0.1-alpha.10/dist/tf-tflite.min.js"></script>
   <script>
     window.batikTflite = {
-      model: null,
-      loadModel: async function(modelBytes) {
+      models: {},
+      _initialized: false,
+      loadModel: async function(modelId, modelBytes) {
         if (typeof tf === 'undefined' || typeof tflite === 'undefined') {
           throw new Error('Pustaka TensorFlow.js TFLite gagal dimuat (pastikan internet aktif saat membuka versi Web).');
         }
-        tflite.setWasmPath('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-tflite@0.0.1-alpha.10/wasm/');
-        await tf.setBackend('cpu');
-        await tf.ready();
+        if (!this._initialized) {
+          tflite.setWasmPath('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-tflite@0.0.1-alpha.10/wasm/');
+          await tf.setBackend('cpu');
+          await tf.ready();
+          this._initialized = true;
+        }
         const buffer = modelBytes.buffer.slice(
           modelBytes.byteOffset,
           modelBytes.byteOffset + modelBytes.byteLength
         );
-        this.model = await tflite.loadTFLiteModel(buffer);
+        this.models[modelId] = await tflite.loadTFLiteModel(buffer);
         return true;
       },
-      predict: function(float32Input, inputSize) {
-        if (!this.model) {
-          throw new Error('Model TFLite belum dimuat.');
+      predict: function(modelId, float32Input, inputSize) {
+        const model = this.models[modelId];
+        if (!model) {
+          throw new Error('Model TFLite (' + modelId + ') belum dimuat.');
         }
         return tf.tidy(() => {
           const inputTensor = tf.tensor4d(float32Input, [1, inputSize, inputSize, 3], 'float32');
-          const rawOutput = this.model.predict(inputTensor);
+          const rawOutput = model.predict(inputTensor);
           let outTensor = rawOutput;
           if (Array.isArray(rawOutput)) {
             outTensor = rawOutput[0];
@@ -78,8 +83,10 @@
           return Float64Array.from(data);
         });
       },
-      dispose: function() {
-        this.model = null;
+      dispose: function(modelId) {
+        if (this.models[modelId]) {
+          delete this.models[modelId];
+        }
       }
     };
   </script>

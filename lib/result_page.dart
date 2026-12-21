@@ -38,8 +38,7 @@ class _ResultPageState extends State<ResultPage>
         vsync: this, duration: const Duration(milliseconds: 500));
     _slideAnim = Tween<Offset>(begin: const Offset(0, 0.08), end: Offset.zero)
         .animate(CurvedAnimation(parent: _slideCtrl, curve: Curves.easeOut));
-    _fadeAnim =
-        CurvedAnimation(parent: _slideCtrl, curve: Curves.easeOut);
+    _fadeAnim = CurvedAnimation(parent: _slideCtrl, curve: Curves.easeOut);
     _slideCtrl.forward();
   }
 
@@ -71,8 +70,9 @@ class _ResultPageState extends State<ResultPage>
 
   @override
   Widget build(BuildContext context) {
-    final top = widget.result.top.first;
-    final info = infoFor(top.label);
+    final isNotBatik = !widget.result.isBatik || widget.result.top.isEmpty;
+    final top = isNotBatik ? null : widget.result.top.first;
+    final info = top == null ? null : infoFor(top.label);
 
     return Scaffold(
       backgroundColor: kKrem50,
@@ -117,13 +117,21 @@ class _ResultPageState extends State<ResultPage>
                     children: [
                       _buildImageCard(),
                       const SizedBox(height: 16),
-                      _buildMainResultCard(top, info),
-                      const SizedBox(height: 12),
-                      _buildDescriptionCard(info),
-                      const SizedBox(height: 12),
-                      _buildTopPredictionsCard(),
-                      const SizedBox(height: 12),
-                      _buildPerformanceCard(),
+                      if (isNotBatik) ...[
+                        _buildNotBatikCard(),
+                        const SizedBox(height: 12),
+                        _buildNotBatikTipsCard(),
+                        const SizedBox(height: 12),
+                        _buildPerformanceCard(),
+                      ] else ...[
+                        _buildMainResultCard(top!, info!),
+                        const SizedBox(height: 12),
+                        _buildDescriptionCard(info),
+                        const SizedBox(height: 12),
+                        _buildTopPredictionsCard(),
+                        const SizedBox(height: 12),
+                        _buildPerformanceCard(),
+                      ],
                       const SizedBox(height: 24),
                       _buildScanAgainButton(),
                     ],
@@ -156,6 +164,165 @@ class _ResultPageState extends State<ResultPage>
           aspectRatio: 1,
           child: Image.memory(widget.imageBytes, fit: BoxFit.cover),
         ),
+      ),
+    );
+  }
+
+  // ── Card penolakan Gatekeeper (bukan motif batik) ─────────────────────────
+  Widget _buildNotBatikCard() {
+    final batikPct = widget.result.batikProbability * 100;
+    final thPct = kGateThreshold * 100;
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF5D2121), Color(0xFF8C3333)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF5D2121).withValues(alpha: 0.3),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.25), width: 1),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.block_rounded,
+                        color: Color(0xFFFFCDD2), size: 13),
+                    SizedBox(width: 4),
+                    Text('Ditolak Gatekeeper',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'Skor Batik · ${batikPct.toStringAsFixed(0)}%',
+                  style: const TextStyle(
+                      color: Color(0xFFFFCDD2),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.3), width: 1.5),
+                ),
+                child: const Icon(Icons.do_not_disturb_alt_rounded,
+                    color: Color(0xFFFFCDD2), size: 28),
+              ),
+              const SizedBox(width: 14),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Objek Bukan Motif Batik',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        height: 1.15,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Sistem tidak mendeteksi corak kain batik pada gambar ini.',
+                      style: TextStyle(color: Color(0xFFFFEBEE), fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Probabilitas batik (ambang ≥ ${thPct.toStringAsFixed(0)}%)',
+                style: const TextStyle(color: Color(0xFFFFEBEE), fontSize: 12),
+              ),
+              Text(
+                '${batikPct.toStringAsFixed(1)}%',
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: widget.result.batikProbability.clamp(0.0, 1.0),
+              minHeight: 9,
+              backgroundColor: Colors.white.withValues(alpha: 0.18),
+              valueColor:
+                  const AlwaysStoppedAnimation<Color>(Color(0xFFFF8A80)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Saran saat objek ditolak Gatekeeper ───────────────────────────────────
+  Widget _buildNotBatikTipsCard() {
+    return const _ResultCard(
+      icon: Icons.tips_and_updates_rounded,
+      title: 'Saran Pengambilan Gambar',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '• Pastikan objek yang dipindai adalah kain atau pakaian bermotif batik, bukan kain polos, wajah, atau benda sekitar.\n'
+            '• Arahkan kamera lebih dekat hingga corak batik mengisi penuh bagian tengah bingkai.\n'
+            '• Gunakan pencahayaan yang cukup dan hindari foto buram atau pantulan layar.',
+            style: TextStyle(fontSize: 13.5, color: kCoklat700, height: 1.65),
+          ),
+        ],
       ),
     );
   }
@@ -199,13 +366,13 @@ class _ResultPageState extends State<ResultPage>
                   border: Border.all(
                       color: Colors.white.withValues(alpha: 0.2), width: 1),
                 ),
-                child: Row(
+                child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.auto_awesome_rounded,
+                    Icon(Icons.auto_awesome_rounded,
                         color: kEmasLight, size: 13),
-                    const SizedBox(width: 4),
-                    const Text('Teridentifikasi',
+                    SizedBox(width: 4),
+                    Text('Teridentifikasi',
                         style: TextStyle(
                             color: kKrem100,
                             fontSize: 11,
@@ -227,8 +394,8 @@ class _ResultPageState extends State<ResultPage>
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.2),
                   shape: BoxShape.circle,
-                  border:
-                      Border.all(color: color.withValues(alpha: 0.4), width: 1.5),
+                  border: Border.all(
+                      color: color.withValues(alpha: 0.4), width: 1.5),
                 ),
                 child: Icon(motifIcon, color: kEmasLight, size: 26),
               ),
@@ -291,8 +458,7 @@ class _ResultPageState extends State<ResultPage>
           if (isLow) ...[
             const SizedBox(height: 12),
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: Colors.orange.withValues(alpha: 0.18),
                 borderRadius: BorderRadius.circular(10),
@@ -307,8 +473,7 @@ class _ResultPageState extends State<ResultPage>
                   Expanded(
                     child: Text(
                       'Keyakinan rendah. Coba foto lebih dekat, terang, dan penuhi bingkai.',
-                      style:
-                          TextStyle(color: Colors.orange, fontSize: 12),
+                      style: TextStyle(color: Colors.orange, fontSize: 12),
                     ),
                   ),
                 ],
@@ -327,8 +492,7 @@ class _ResultPageState extends State<ResultPage>
       title: 'Tentang Motif Ini',
       child: Text(
         info.deskripsi,
-        style: const TextStyle(
-            fontSize: 14, color: kCoklat700, height: 1.65),
+        style: const TextStyle(fontSize: 14, color: kCoklat700, height: 1.65),
       ),
     );
   }
@@ -500,8 +664,7 @@ class _PredictionRow extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: color.withValues(alpha: rank == 1 ? 1 : 0.4),
-            border:
-                rank == 1 ? null : Border.all(color: color, width: 1.5),
+            border: rank == 1 ? null : Border.all(color: color, width: 1.5),
           ),
           child: Center(
             child: Text(
@@ -518,13 +681,9 @@ class _PredictionRow extends StatelessWidget {
         Expanded(
           flex: 4,
           child: Text(
-            info.nama
-                .replaceFirst('Batik ', '')
-                .replaceFirst('Kain ', ''),
+            info.nama.replaceFirst('Batik ', '').replaceFirst('Kain ', ''),
             style: const TextStyle(
-                fontSize: 13,
-                color: kCoklat900,
-                fontWeight: FontWeight.w600),
+                fontSize: 13, color: kCoklat900, fontWeight: FontWeight.w600),
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -571,8 +730,7 @@ class _StatChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Expanded(
       child: Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: kKrem50,
           borderRadius: BorderRadius.circular(12),
@@ -582,8 +740,7 @@ class _StatChip extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label,
-                style:
-                    const TextStyle(fontSize: 11, color: kCoklat300)),
+                style: const TextStyle(fontSize: 11, color: kCoklat300)),
             const SizedBox(height: 2),
             Text(value,
                 style: const TextStyle(
@@ -683,8 +840,8 @@ class _BenchmarkDialog extends StatelessWidget {
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12)),
                     ),
-                    onPressed: () => Clipboard.setData(
-                        ClipboardData(text: result.toText())),
+                    onPressed: () =>
+                        Clipboard.setData(ClipboardData(text: result.toText())),
                     icon: const Icon(Icons.copy_rounded, size: 15),
                     label: const Text('Salin'),
                   ),
@@ -717,8 +874,7 @@ class _BenchmarkDialog extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label,
-              style: const TextStyle(fontSize: 13, color: kCoklat500)),
+          Text(label, style: const TextStyle(fontSize: 13, color: kCoklat500)),
           Text(value,
               style: const TextStyle(
                   fontSize: 13,

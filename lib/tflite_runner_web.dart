@@ -2,15 +2,19 @@ import 'dart:js_interop';
 import 'dart:typed_data';
 
 @JS('batikTflite.loadModel')
-external JSPromise<JSBoolean> _jsLoadModel(JSUint8Array modelBytes);
+external JSPromise<JSBoolean> _jsLoadModel(
+    JSString modelId, JSUint8Array modelBytes);
 
 @JS('batikTflite.predict')
-external JSFloat64Array _jsPredict(JSFloat32Array input, JSNumber inputSize);
+external JSFloat64Array _jsPredict(
+    JSString modelId, JSFloat32Array input, JSNumber inputSize);
 
 @JS('batikTflite.dispose')
-external void _jsDispose();
+external void _jsDispose(JSString modelId);
 
 class TfliteRunner {
+  static int _nextId = 0;
+  final String _modelId = 'model_${_nextId++}';
   bool _loaded = false;
 
   bool get isReady => _loaded;
@@ -20,7 +24,7 @@ class TfliteRunner {
     required int inputSize,
     required int numClasses,
   }) async {
-    await _jsLoadModel(modelBytes.toJS).toDart;
+    await _jsLoadModel(_modelId.toJS, modelBytes.toJS).toDart;
     _loaded = true;
 
     // Pemanasan awal dengan buffer input dan output bersih
@@ -34,12 +38,12 @@ class TfliteRunner {
   }
 
   List<double> run(Float32List input, int inputSize, int numClasses) {
-    final jsOut = _jsPredict(input.toJS, inputSize.toJS);
+    final jsOut = _jsPredict(_modelId.toJS, input.toJS, inputSize.toJS);
     return jsOut.toDart;
   }
 
   void dispose() {
     _loaded = false;
-    _jsDispose();
+    _jsDispose(_modelId.toJS);
   }
 }

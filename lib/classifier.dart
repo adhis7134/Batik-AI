@@ -9,6 +9,10 @@ import 'tflite_runner.dart';
 /// Ukuran input model (piksel). Harus sama dengan saat pelatihan.
 const int kInputSize = 224;
 
+/// Ambang batas minimal P(batik) dari model Gatekeeper (0.60 = 60%).
+/// Bisa diubah kapan saja (misal 0.50 agar lebih longgar, atau 0.65 lebih ketat).
+const double kGateThreshold = 0.60;
+
 class Prediction {
   final String label;
   final double score; // probabilitas 0..1
@@ -16,10 +20,19 @@ class Prediction {
 }
 
 class InferenceResult {
-  final List<Prediction> top; // tiga teratas
+  final List<Prediction> top; // tiga teratas (kosong jika bukan batik)
   final int inferenceMicros; // waktu invoke() model, mikrodetik
   final int preprocessMillis; // waktu praproses gambar, milidetik
-  const InferenceResult(this.top, this.inferenceMicros, this.preprocessMillis);
+  final bool isBatik; // true jika lolos Gatekeeper
+  final double batikProbability; // skor P(batik) dari Gatekeeper (0..1)
+
+  const InferenceResult(
+    this.top,
+    this.inferenceMicros,
+    this.preprocessMillis, {
+    this.isBatik = true,
+    this.batikProbability = 1.0,
+  });
 }
 
 class BenchmarkResult {
@@ -80,14 +93,18 @@ Float32List preprocessImageBytes(Uint8List bytes) {
 }
 
 class BatikClassifier {
+  final TfliteRunner _gateRunner = TfliteRunner();
   final TfliteRunner _runner = TfliteRunner();
   List<String> labels = [];
+  List<String> gateLabels = [];
+  int _batikGateIndex = 0;
   Float32List? _lastInput;
 
-  bool get isReady => _runner.isReady;
+  bool get isReady => _runner.isReady && _gateRunner.isReady;
   bool get hasInput => _lastInput != null;
 
   Future<void> load() async {
+    // 1. Muat model utama (15 motif batik - tidak diubah)
     final labelText = await rootBundle.loadString('assets/labels.txt');
     labels = labelText
         .split('\n')
@@ -104,6 +121,26 @@ class BatikClassifier {
       inputSize: kInputSize,
       numClasses: labels.length,
     );
+
+    // 2. Muat model Gatekeeper (Batik vs Bukan Batik)
+    final gateLabelText = await rootBundle.loadString('assets/gate_labels.txt');
+    gateLabels = gateLabelText
+        .split('\n')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final idx = gateLabels.indexOf('batik');
+    _batikGateIndex = idx >= 0 ? idx : 0;
+
+    final gateData = await rootBundle.load('assets/batik_gate.tflite');
+    final gateBytes = gateData.buffer
+        .asUint8List(gateData.offsetInBytes, gateData.lengthInBytes);
+
+    await _gateRunner.load(
+      modelBytes: gateBytes,
+      inputSize: kInputSize,
+      numClasses: gateLabels.length,
+    );
   }
 
   List<double> _runInference(Float32List input) {
@@ -117,6 +154,22 @@ class BatikClassifier {
     _lastInput = input;
 
     final t = Stopwatch()..start();
+
+    // Tahap 1: Cek Gatekeeper (apakah objek ini batik atau bukan?)
+    final gateProbs = _gateRunner.run(input, kInputSize, gateLabels.length);
+    final batikProb = gateProbs[_batikGateIndex];
+    if (batikProb < kGateThreshold) {
+      t.stop();
+      return InferenceResult(
+        const [],
+        t.elapsedMicroseconds,
+        preMs,
+        isBatik: false,
+        batikProbability: batikProb,
+      );
+    }
+
+    // Tahap 2: Lolos Gatekeeper -> klasifikasi ke 15 motif batik
     final probs = _runInference(input);
     t.stop();
 
@@ -124,10 +177,16 @@ class BatikClassifier {
       ..sort((a, b) => probs[b].compareTo(probs[a]));
     final top =
         order.take(3).map((i) => Prediction(labels[i], probs[i])).toList();
-    return InferenceResult(top, t.elapsedMicroseconds, preMs);
+    return InferenceResult(
+      top,
+      t.elapsedMicroseconds,
+      preMs,
+      isBatik: true,
+      batikProbability: batikProb,
+    );
   }
 
-  /// Ukur kecepatan inferensi pada gambar terakhir (50 kali setelah pemanasan).
+  /// Ukur kecepatan inferensi model 15 motif pada gambar terakhir (50 kali).
   Future<BenchmarkResult> benchmark({int warmup = 5, int runs = 50}) async {
     final input = _lastInput;
     if (input == null) throw StateError('Belum ada gambar untuk diuji.');
@@ -153,5 +212,8 @@ class BatikClassifier {
     return BenchmarkResult(runs, mean, median, sorted.first, sorted.last);
   }
 
-  void dispose() => _runner.dispose();
+  void dispose() {
+    _gateRunner.dispose();
+    _runner.dispose();
+  }
 }
